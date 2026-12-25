@@ -17,6 +17,7 @@ class Plan extends Model
         'status',
         'createdby',
         'created_at',
+        'businessid',
         'modifiedby',
         'modified_at'
     ];

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Payment;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use App\Traits\HttpResponses;
 use App\Services\SmsService;
@@ -19,14 +20,14 @@ class PaymentsController extends Controller
      */
     public function allpayments()
     {
-        $payments = Payment::where('businessid', auth()->user()->businessid)->get();
+        $payments = Payment::all();
         return $this->success($payments);
     }
 
     /**
      * Create a new payment record
      */
-    public function createpayment(Request $request)
+    public function createPayment(Request $request)
     {
         DB::beginTransaction();
 
@@ -36,12 +37,20 @@ class PaymentsController extends Controller
                 'item' => $request->item,
                 'description' => $request->description,
                 'amount' => $request->amount,
-                'createdby' => auth()->user()->userid ?? 'system',
+                'createdby' => 'system',
                 'created_at' => $request->created_at,
                 'status' => $request->status,
-                'businessid' => $request->businessid,
+                'businessid' => $request->clientid,
                 'paymentno' => $request->paymentno,
                 'invoiceno' => $request->invoiceno,
+                'tdate' => $request->tdate,
+                'currency' => $request->currency,
+                'channel' => $request->channel,
+                'bank' => $request->bank,
+                'mobilenumber' => $request->mobilenumber,
+                'reference' => $request->reference,
+
+
             ]);
 
             // If invoice number is provided, update the invoice's paid amount
@@ -158,7 +167,7 @@ class PaymentsController extends Controller
     /**
      * Update a payment record
      */
-    public function updatepayment(Request $request)
+    public function updatePayment(Request $request)
     {
         $payment = Payment::find($request->id);
 
@@ -184,7 +193,7 @@ class PaymentsController extends Controller
             'item' => $request->item ?? $payment->item,
             'description' => $request->description ?? $payment->description,
             'amount' => $request->amount ?? $payment->amount,
-            'createdby' => auth()->user()->userid ?? 'system',
+            'createdby' => 'system',
             'created_at' => $request->created_at ?? $payment->created_at,
             'status' => $request->status ?? $payment->status,
             'businessid' => $request->businessid ?? $payment->businessid,

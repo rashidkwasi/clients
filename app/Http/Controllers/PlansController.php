@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Plan;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use App\Traits\HttpResponses;
 
@@ -16,7 +17,7 @@ class PlansController extends Controller
      */
     public function allplans()
     {
-        $plans = Plan::where('businessid', auth()->user()->businessid)->get();
+        $plans = Plan::all();
         return $this->success($plans);
     }
 

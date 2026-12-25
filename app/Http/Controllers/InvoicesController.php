@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Client;
 use App\Models\Invoice;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\DB;
 use App\Traits\HttpResponses;
 use App\Services\SmsService;
@@ -16,16 +18,16 @@ class InvoicesController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function allInvoices()
     {
-        $invoices = Invoice::where('businessid', auth()->user()->businessid)->get();
+        $invoices = Invoice::all();
         return $this->success($invoices);
     }
 
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request)
+    public function createInvoice(Request $request)
     {
         DB::beginTransaction();
 
@@ -37,6 +39,9 @@ class InvoicesController extends Controller
                 'clientid' => 'required|string',
                 'month' => 'required|string|max:2',
                 'year' => 'required|string|max:4',
+                'item'=> 'required|string|max:45',
+                'description' => 'sometimes|string|max:45',
+                'tdate'       => 'sometimes|date',
                 'totalamount' => 'required|numeric',
                 'paidamount' => 'required|numeric',
                 'duedate' => 'required|date',
@@ -53,19 +58,23 @@ class InvoicesController extends Controller
                 'month' => $request->month,
                 'year' => $request->year,
                 'clientid' => $request->clientid,
+                'description'=>$request->description,
+                'item'=>$request->item,
+                'tdate'=>$request->tdate,
                 'totalamount' => $request->totalamount,
                 'paidamount' => $request->paidamount,
                 'duedate' => $request->duedate,
                 'status' => $request->status,
-                'businessid' => auth()->user()->businessid,
-                'createdby' => auth()->user()->userid ?? 'system',
+                'businessid' => $request->businessid ?? '',
+                'createdby' => $request->businessid ?? 'system',
                 'created_at' => $request->created_at,
             ]);
 
-            // Send SMS notification after invoice creation
-            $this->sendInvoiceSms($invoice);
+
 
             DB::commit();
+            // Send SMS notification after invoice creation
+            $this->sendInvoiceSms($invoice);
             return $this->success($invoice, 'Invoice created successfully', 201);
 
         } catch (\Exception $e) {
@@ -116,12 +125,12 @@ class InvoicesController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, $invoiceId)
+    public function updateInvoice(Request $request)
     {
         DB::beginTransaction();
 
         try {
-            $invoice = Invoice::find($invoiceId);
+            $invoice = Invoice::find($request->id);
 
             if (!$invoice) {
                 return response()->json(['message' => 'Record not found'], 404);
@@ -205,5 +214,97 @@ class InvoicesController extends Controller
                 'error' => $e->getMessage()
             ], 500);
         }
+    }
+
+    /**
+     * Monthly billing run — call at the start of every month.
+     * Bills every Active client one Maintenance Fee invoice for the current month,
+     * using the monthly_fee of the plan they are subscribed to.
+     */
+    public function billClientsMonthly()
+    {
+        $now = now();
+        $month = $now->format('m');          // '01' … '12'
+        $year  = $now->format('Y');          // '2026'
+        $description = 'Maint. Fee ' . $now->format('M-Y'); // 'Maint. Fee Jan-2026'
+
+        // period = whole current month
+        $periodStart = $now->copy()->startOfMonth();
+        $periodEnd   = $now->copy()->endOfMonth();
+        $dueDate     = $periodEnd->copy()->addDays(7);
+
+        $billed = 0;
+        $skipped = 0;
+        $errors = [];
+
+        // Active clients only
+        $clients = Client::where('status', 'Active')->get();
+
+        foreach ($clients as $client) {
+            DB::beginTransaction();
+            try {
+                // Resolve the plan's monthly fee by planid
+                $plan = Plan::where('planid', $client->plan)->first();
+
+                if (!$plan) {
+                    DB::rollBack();
+                    $skipped++;
+                    $errors[] = "Client {$client->clientid}: plan '{$client->plan}' not found";
+                    continue;
+                }
+
+                $amount = (float) $plan->monthly_fee;
+
+                // Avoid double-billing the same client for the same month/year
+                $already = Invoice::where('clientid', $client->clientid)
+                    ->where('month', $month)
+                    ->where('year', $year)
+                    ->where('item', 'Maintenance Fee')
+                    ->exists();
+
+                if ($already) {
+                    DB::rollBack();
+                    $skipped++;
+                    continue;
+                }
+
+                // Invoice number: 'INV' + current row count + 1
+                $nextNo = 'INV' . (Invoice::count() + 1);
+
+                Invoice::create([
+                    'invoiceno'    => $nextNo,
+                    'period_start' => $periodStart->toDateString(),
+                    'period_end'   => $periodEnd->toDateString(),
+                    'month'        => $month,
+                    'year'         => $year,
+                    'clientid'     => $client->clientid,
+                    'totalamount'  => $amount,
+                    'paidamount'   => 0,
+                    'duedate'      => $dueDate->toDateString(),
+                    'status'       => 0,
+                    'businessid'   => $client->businessid,
+                    'createdby'    => 'system',
+                    'created_at'   => $now,
+                    'item'         => 'Maintenance Fee',
+                    'description'  => $description,
+                    'tdate'        => $now,
+                ]);
+
+                DB::commit();
+                $billed++;
+            } catch (\Exception $e) {
+                DB::rollBack();
+                $errors[] = "Client {$client->clientid}: " . $e->getMessage();
+                \Log::error("Monthly billing failed for {$client->clientid}: " . $e->getMessage());
+            }
+        }
+
+        return $this->success([
+            'month'   => $month,
+            'year'    => $year,
+            'billed'  => $billed,
+            'skipped' => $skipped,
+            'errors'  => $errors,
+        ], "Billed {$billed} client(s), skipped {$skipped}");
     }
 }

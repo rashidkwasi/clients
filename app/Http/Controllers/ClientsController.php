@@ -20,7 +20,9 @@ class ClientsController extends Controller
      */
     public function allclients()
     {
-        $clients = Client::where('businessid', auth()->user()->businessid)->get();
+        //$clients = Client::where('businessid', auth()->user()->businessid)->get();
+        $clients = Client::all();
+
         return $this->success($clients);
     }
 
@@ -88,7 +90,7 @@ class ClientsController extends Controller
         }
 
         $request->validate([
-            'clientid' => 'sometimes|string|max:20|unique:clients,cleintid,' . $client->id,
+            'clientid' => 'sometimes|string|max:20|unique:clients,clientid,' . $client->id,
             'business_name' => 'sometimes|string|max:45',
             'business_owner' => 'sometimes|string|max:45',
             'email' => 'sometimes|email|max:128',
@@ -131,20 +133,23 @@ class ClientsController extends Controller
     /**
      * Delete a client record
      */
-    public function getClientInformation(Request $request, Client $client)
+    public function getClientInformation(Request $request)
     {
+
+        $client = Client::where('clientid', $request->client)->first();
+
         // Get all invoices for the client
-        $invoices = Invoice::where('clientid', $client->id)->get();
+        $invoices = Invoice::where('clientid', $client->clientid)->get();
 
         // Get all payments for the client
-        $payments = Payment::where('clientid', $client->id)->get();
+        $payments = Payment::where('clientid', $client->clientid)->get();
 
         // Calculate the total invoice amount
-        $totalInvoices = Invoice::where('clientid', $client->id)
-            ->sum('amount');
+        $totalInvoices = Invoice::where('clientid', $client->clientid)
+            ->sum('totalamount');
 
         // Calculate the total payment amount
-        $totalPayments = Payment::where('clientid', $client->id)
+        $totalPayments = Payment::where('clientid', $client->clientid)
             ->sum('amount');
 
         // Calculate the outstanding balance

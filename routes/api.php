@@ -1,8 +1,11 @@
 <?php
 
+use App\Http\Controllers\ClientsController;
 use App\Http\Controllers\CoaController;
 use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\InvoicesController;
 use App\Http\Controllers\LedgerController;
+use App\Http\Controllers\PaymentsController;
 use App\Http\Controllers\ProductController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\SupplierController;
@@ -24,6 +27,26 @@ Route::post('/paystack/verify', [PaystackController::class, 'verify'])
     ->name('paystack.verify');
 
 Route::match(['get', 'post'], '/webhook', [PaystackController::class, 'webhook']);
+
+Route::post('/allclients',        [ClientsController::class, 'allclients']);
+Route::post('/createclient',      [ClientsController::class, 'createclient']);
+Route::post('/showclient',        [ClientsController::class, 'show']);
+Route::post('/updateclient',      [ClientsController::class, 'updateclient']);
+//Route::post('/deleteclient',      [ClientsController::class, 'destroy']); // you'll need to add this method
+Route::post('/getclientinformationphp', [ClientsController::class, 'getClientInformationphp']);
+Route::post('/getclientinformation', [ClientsController::class, 'getClientInformation']);
+Route::post('/allplans', [\App\Http\Controllers\PlansController::class, 'allplans']);
+
+Route::post('/allpayments', [PaymentsController::class, 'allpayments']);
+
+Route::post('/updatepayment', [PaymentsController::class, 'updatePayment']);
+
+Route::post('/creeatepayment', [PaymentsController::class, 'createPayment']);
+
+Route::post('/invoices', [InvoicesController::class, 'allInvoices']);
+Route::post('/updateinvoice', [InvoicesController::class, 'updateInvoice']);
+Route::post('/createinvoice', [InvoicesController::class, 'createInvoice']);
+Route::post('/billclientsmonthly', [InvoicesController::class, 'billClientsMonthly']);
 
 
 //Route::post('/webhook', [PaystackController::class, 'webhook']);
