@@ -33,7 +33,7 @@ class ClientsController extends Controller
 
         try {
             $client = Client::create([
-                'cleintid' => $request->cleintid,
+                'clientid' => $request->cleintid,
                 'business_name' => $request->business_name,
                 'business_owner' => $request->business_owner,
                 'email' => $request->email,
@@ -88,7 +88,7 @@ class ClientsController extends Controller
         }
 
         $request->validate([
-            'cleintid' => 'sometimes|string|max:20|unique:clients,cleintid,' . $client->id,
+            'clientid' => 'sometimes|string|max:20|unique:clients,cleintid,' . $client->id,
             'business_name' => 'sometimes|string|max:45',
             'business_owner' => 'sometimes|string|max:45',
             'email' => 'sometimes|email|max:128',
@@ -107,7 +107,7 @@ class ClientsController extends Controller
         ]);
 
         $client->update([
-            'cleintid' => $request->cleintid ?? $client->cleintid,
+            'clientid' => $request->cleintid ?? $client->cleintid,
             'business_name' => $request->business_name ?? $client->business_name,
             'business_owner' => $request->business_owner ?? $client->business_owner,
             'email' => $request->email ?? $client->email,
