@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use App\Traits\HttpResponses;
 use App\Services\SmsService;
 use App\Models\Customer;
+use App\Services\MonthlyBillingService;
 
 class InvoicesController extends Controller
 {
@@ -221,90 +222,101 @@ class InvoicesController extends Controller
      * Bills every Active client one Maintenance Fee invoice for the current month,
      * using the monthly_fee of the plan they are subscribed to.
      */
-    public function billClientsMonthly()
+
+
+    public function billClientsMonthly(MonthlyBillingService $billing)
     {
-        $now = now();
-        $month = $now->format('m');          // '01' … '12'
-        $year  = $now->format('Y');          // '2026'
-        $description = 'Maint. Fee ' . $now->format('M-Y'); // 'Maint. Fee Jan-2026'
+        $result = $billing->billClientsMonthly();
 
-        // period = whole current month
-        $periodStart = $now->copy()->startOfMonth();
-        $periodEnd   = $now->copy()->endOfMonth();
-        $dueDate     = $periodEnd->copy()->addDays(7);
-
-        $billed = 0;
-        $skipped = 0;
-        $errors = [];
-
-        // Active clients only
-        $clients = Client::where('status', 'Active')->get();
-
-        foreach ($clients as $client) {
-            DB::beginTransaction();
-            try {
-                // Resolve the plan's monthly fee by planid
-                $plan = Plan::where('planid', $client->plan)->first();
-
-                if (!$plan) {
-                    DB::rollBack();
-                    $skipped++;
-                    $errors[] = "Client {$client->clientid}: plan '{$client->plan}' not found";
-                    continue;
-                }
-
-                $amount = (float) $plan->monthly_fee;
-
-                // Avoid double-billing the same client for the same month/year
-                $already = Invoice::where('clientid', $client->clientid)
-                    ->where('month', $month)
-                    ->where('year', $year)
-                    ->where('item', 'Maintenance Fee')
-                    ->exists();
-
-                if ($already) {
-                    DB::rollBack();
-                    $skipped++;
-                    continue;
-                }
-
-                // Invoice number: 'INV' + current row count + 1
-                $nextNo = 'INV' . (Invoice::count() + 1);
-
-                Invoice::create([
-                    'invoiceno'    => $nextNo,
-                    'period_start' => $periodStart->toDateString(),
-                    'period_end'   => $periodEnd->toDateString(),
-                    'month'        => $month,
-                    'year'         => $year,
-                    'clientid'     => $client->clientid,
-                    'totalamount'  => $amount,
-                    'paidamount'   => 0,
-                    'duedate'      => $dueDate->toDateString(),
-                    'status'       => 0,
-                    'businessid'   => $client->businessid,
-                    'createdby'    => 'system',
-                    'created_at'   => $now,
-                    'item'         => 'Maintenance Fee',
-                    'description'  => $description,
-                    'tdate'        => $now,
-                ]);
-
-                DB::commit();
-                $billed++;
-            } catch (\Exception $e) {
-                DB::rollBack();
-                $errors[] = "Client {$client->clientid}: " . $e->getMessage();
-                \Log::error("Monthly billing failed for {$client->clientid}: " . $e->getMessage());
-            }
-        }
-
-        return $this->success([
-            'month'   => $month,
-            'year'    => $year,
-            'billed'  => $billed,
-            'skipped' => $skipped,
-            'errors'  => $errors,
-        ], "Billed {$billed} client(s), skipped {$skipped}");
+        return $this->success(
+            $result,
+            "Billed {$result['billed']} client(s), skipped {$result['skipped']}"
+        );
     }
+//    public function billClientsMonthly()
+//    {
+//        $now = now();
+//        $month = $now->format('m');          // '01' … '12'
+//        $year  = $now->format('Y');          // '2026'
+//        $description = 'Maint. Fee ' . $now->format('M-Y'); // 'Maint. Fee Jan-2026'
+//
+//        // period = whole current month
+//        $periodStart = $now->copy()->startOfMonth();
+//        $periodEnd   = $now->copy()->endOfMonth();
+//        $dueDate     = $periodEnd->copy()->addDays(7);
+//
+//        $billed = 0;
+//        $skipped = 0;
+//        $errors = [];
+//
+//        // Active clients only
+//        $clients = Client::where('status', 'Active')->get();
+//
+//        foreach ($clients as $client) {
+//            DB::beginTransaction();
+//            try {
+//                // Resolve the plan's monthly fee by planid
+//                $plan = Plan::where('planid', $client->plan)->first();
+//
+//                if (!$plan) {
+//                    DB::rollBack();
+//                    $skipped++;
+//                    $errors[] = "Client {$client->clientid}: plan '{$client->plan}' not found";
+//                    continue;
+//                }
+//
+//                $amount = (float) $plan->monthly_fee;
+//
+//                // Avoid double-billing the same client for the same month/year
+//                $already = Invoice::where('clientid', $client->clientid)
+//                    ->where('month', $month)
+//                    ->where('year', $year)
+//                    ->where('item', 'Maintenance Fee')
+//                    ->exists();
+//
+//                if ($already) {
+//                    DB::rollBack();
+//                    $skipped++;
+//                    continue;
+//                }
+//
+//                // Invoice number: 'INV' + current row count + 1
+//                $nextNo = 'INV' . (Invoice::count() + 1);
+//
+//                Invoice::create([
+//                    'invoiceno'    => $nextNo,
+//                    'period_start' => $periodStart->toDateString(),
+//                    'period_end'   => $periodEnd->toDateString(),
+//                    'month'        => $month,
+//                    'year'         => $year,
+//                    'clientid'     => $client->clientid,
+//                    'totalamount'  => $amount,
+//                    'paidamount'   => 0,
+//                    'duedate'      => $dueDate->toDateString(),
+//                    'status'       => 0,
+//                    'businessid'   => $client->businessid,
+//                    'createdby'    => 'system',
+//                    'created_at'   => $now,
+//                    'item'         => 'Maintenance Fee',
+//                    'description'  => $description,
+//                    'tdate'        => $now,
+//                ]);
+//
+//                DB::commit();
+//                $billed++;
+//            } catch (\Exception $e) {
+//                DB::rollBack();
+//                $errors[] = "Client {$client->clientid}: " . $e->getMessage();
+//                \Log::error("Monthly billing failed for {$client->clientid}: " . $e->getMessage());
+//            }
+//        }
+//
+//        return $this->success([
+//            'month'   => $month,
+//            'year'    => $year,
+//            'billed'  => $billed,
+//            'skipped' => $skipped,
+//            'errors'  => $errors,
+//        ], "Billed {$billed} client(s), skipped {$skipped}");
+//    }
 }
